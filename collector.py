@@ -119,6 +119,18 @@ def main():
         list(battery[0].keys()) if isinstance(battery, list) and battery and isinstance(battery[0], dict) else 'unavailable'
     )
 
+    # Capability diagnostics: field names and types only, never personal values.
+    print('CLIENT METHODS:', sorted(n for n in dir(client) if n.startswith('get_')))
+    def shape(value, depth=0):
+        if depth >= 4:
+            return type(value).__name__
+        if isinstance(value, dict):
+            return {k: shape(v, depth+1) for k,v in value.items()}
+        if isinstance(value, list):
+            return [shape(value[0], depth+1)] if value else []
+        return type(value).__name__
+    for label in ('get_daily_body_battery', 'get_daily_spo2', 'sleep_today'):
+        print('METRIC SHAPE:', label, json.dumps(shape(data['sources'].get(label))))
     print('Collected:', ', '.join(data['sources']))
     print('Unsupported:', ', '.join(data['unsupported']))
     print('Local raw report:', OUT/'latest.json')
