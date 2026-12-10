@@ -32,5 +32,14 @@ jobs:
         run: python collector.py
       - name: Build privacy-filtered report
         run: python build_summary.py "$GARMIN_COS_HOME/reports/latest.json" "$RUNNER_TEMP/garmin-summary.json"
+      - name: Enrich with advanced Garmin metrics
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GARMIN_CONNECT_EMAIL: ${{ secrets.GARMIN_CONNECT_EMAIL }}
+          GARMIN_CONNECT_PASSWORD: ${{ secrets.GARMIN_CONNECT_PASSWORD }}
+        run: |
+          pip install garminconnect curl_cffi
+          python advanced_export.py "$RUNNER_TEMP/garmin-summary.json"
       - name: Upload test report to Google Drive
         run: python upload_drive.py "$RUNNER_TEMP/garmin-summary.json"
