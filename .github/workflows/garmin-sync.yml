@@ -1,11 +1,19 @@
 name: Garmin Chief of Staff cloud v2 test
 on:
   schedule:
-    # Eastern evening export opportunities; UTC shifts one hour during DST.
-    - cron: '45 22,23 * * *'
-    - cron: '15,45 0 * * *'
-    - cron: '15,35 1 * * *'  # 8:15 and 8:35 PM EST; later sync before 9 PM brief
-    - cron: '15 23 * * *'
+    # Morning plus hourly afternoon/evening; additional half-hour evening refreshes.
+    # UTC: covers Eastern time year-round, including the 9 PM coaching brief.
+    - cron: '17 0,1,2,11,12,18,19,20,21,22,23 * * *'
+    - cron: '42 0,1,2,22,23 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/garmin-sync.yml'
+      - 'advanced_export.py'
+      - 'collector.py'
+      - 'build_summary.py'
+      - 'upload_drive.py'
+      - 'requirements.txt'
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +37,15 @@ jobs:
           cache: 'pip'
       - run: pip install -r requirements.txt
       - name: Collect Garmin data
-        run: python collector.py
+        run: |
+          for attempt in 1 2 3; do
+            if python collector.py; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Garmin collection failed; retrying."
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
       - name: Build privacy-filtered report
         run: python build_summary.py "$GARMIN_COS_HOME/reports/latest.json" "$RUNNER_TEMP/garmin-summary.json"
       - name: Enrich with advanced Garmin metrics
@@ -39,7 +55,7 @@ jobs:
           GARMIN_CONNECT_EMAIL: ${{ secrets.GARMIN_CONNECT_EMAIL }}
           GARMIN_CONNECT_PASSWORD: ${{ secrets.GARMIN_CONNECT_PASSWORD }}
         run: |
-          pip install garminconnect curl_cffi
+          pip install garminconnect==0.3.22 curl_cffi==0.17.1
           python advanced_export.py "$RUNNER_TEMP/garmin-summary.json"
       - name: Upload test report to Google Drive
         run: python upload_drive.py "$RUNNER_TEMP/garmin-summary.json"
